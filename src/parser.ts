@@ -4,6 +4,7 @@
  */
 
 import * as cheerio from 'cheerio';
+import { assertHtmlDepth } from './limits';
 import { URL } from 'url';
 import type { Logger } from './types';
 import { isUrlInQueryParams } from './filter';
@@ -68,6 +69,8 @@ export const extractLinksFromHtml = (
     warn: (msg: string) => console.warn(msg),
     error: (msg: string) => console.error(msg),
   };
+
+  assertHtmlDepth(htmlContent);
 
   // Parse HTML with cheerio
   const $ = cheerio.load(htmlContent);
