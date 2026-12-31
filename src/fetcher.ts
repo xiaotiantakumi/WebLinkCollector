@@ -5,6 +5,8 @@
  */
 
 import { URL } from 'url';
+import { TextDecoder } from 'util';
+import { MAX_HTML_BYTES } from './limits';
 import { createLogger } from './logger';
 import type { Logger, LogLevel } from './types';
 
@@ -45,6 +47,29 @@ const createDummyLogger = (): Logger => {
     warn: () => {},
     error: () => {},
   };
+};
+
+/** 本文を上限まで読む。超えたら読み込みを止めて null を返す。 */
+export const readTextWithLimit = async (
+  response: Response,
+  maxBytes: number
+): Promise<string | null> => {
+  if (!response.body) return response.text();
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
 };
 
 /**
@@ -120,7 +145,11 @@ export const fetchUrlContent = async (
     }
 
     // Get the HTML content as text
-    const html = await response.text();
+    const html = await readTextWithLimit(response, MAX_HTML_BYTES);
+    if (html === null) {
+      logger.warn(`ページが大きすぎるためスキップします (URL: ${url})`);
+      return null;
+    }
 
     // Validate HTML content
     if (!html || html.trim().length === 0) {
